@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>المحاضرة 5: التحكم في السيرفو بالمقاومة المتغيرة</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root { 
+            --primary: #10b981; 
+            --secondary: #f97316; 
+            --accent: #6366f1; 
+            --dark: #0f172a;
+            --danger: #ef4444;
+        }
+        * { font-family: 'Cairo', sans-serif; box-sizing: border-box; }
+        .code-font { font-family: 'Fira Code', monospace; }
+        
+        .slide { display: none; min-height: 100vh; padding: 2rem; animation: slideIn 0.5s ease-out; }
+        .slide.active { display: flex; }
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .gradient-title { 
+            background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%); 
+            -webkit-background-clip: text; 
+            -webkit-text-fill-color: transparent; 
+        }
+        .card { 
+            background: white; 
+            border-radius: 16px; 
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08); 
+            transition: all 0.3s; 
+        }
+        .card:hover { transform: translateY(-5px); box-shadow: 0 10px 30px rgba(0,0,0,0.12); }
+        
+        .code-box {
+            background: #1e1e1e; 
+            color: #d4d4d4; 
+            border-radius: 12px; 
+            padding: 1.5rem; 
+            overflow-x: auto;
+            border: 2px solid #333; 
+            font-size: 0.95rem; 
+            line-height: 1.6;
+        }
+        .kw { color: #569cd6; } 
+        .fn { color: #dcdcaa; } 
+        .num { color: #b5cea8; } 
+        .str { color: #ce9178; } 
+        .com { color: #6a9955; } 
+        .type { color: #4ec9b0; }
+        
+        .quiz-btn { transition: all 0.2s; cursor: pointer; }
+        .quiz-btn:hover { background: #ecfdf5; transform: translateX(-8px); }
+        .quiz-btn.correct { background: #dcfce7; border-color: #16a34a; }
+        .quiz-btn.wrong { background: #fee2e2; border-color: #dc2626; }
+        .quiz-btn:disabled { cursor: default; opacity: 0.9; }
+        
+        .progress { height: 6px; background: #e2e8f0; position: fixed; top: 0; left: 0; width: 100%; z-index: 50; }
+        .progress-fill { height: 100%; background: linear-gradient(90deg, var(--primary), var(--secondary)); transition: width 0.4s ease; }
+        
+        .nav-btn {
+            background: var(--dark); 
+            color: white; 
+            padding: 10px 24px; 
+            border-radius: 50px; 
+            font-weight: bold;
+            transition: all 0.2s; 
+            border: none; 
+            cursor: pointer;
+        }
+        .nav-btn:hover { transform: scale(1.05); background: #1e293b; }
+        .nav-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+        
+        .tag { 
+            display: inline-block; 
+            background: #ecfdf5; 
+            color: #065f46; 
+            padding: 4px 12px; 
+            border-radius: 20px; 
+            font-size: 0.85rem; 
+            font-weight: bold; 
+        }
+        
+        .flow-arrow {
+            display: inline-block;
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: translateX(0); }
+            50% { opacity: 0.6; transform: translateX(-5px); }
+        }
+        
+        .servo-demo {
+            width: 140px; height: 140px;
+            border-radius: 50%;
+            background: conic-gradient(from 0deg, #10b981 0deg, #10b981 var(--angle), #e5e7eb var(--angle), #e5e7eb 360deg);
+            position: relative;
+            transition: all 0.3s;
+            box-shadow: 0 4px 20px rgba(16, 185, 129, 0.3);
+        }
+        .servo-demo::after {
+            content: ''; 
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 6px; height: 55%;
+            background: #0f172a;
+            border-radius: 3px;
+            transform-origin: bottom center;
+            transform: translate(-50%, -100%) rotate(calc(var(--angle) - 90deg));
+            transition: transform 0.3s;
+        }
+        .servo-demo::before {
+            content: '';
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 16px; height: 16px;
+            background: #0f172a;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 2;
+        }
+        
+        .range-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 12px;
+            border-radius: 6px;
+            background: linear-gradient(to right, #f97316 0%, #10b981 100%);
+            outline: none;
+        }
+        .range-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: white;
+            border: 4px solid #f97316;
+            cursor: pointer;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+        }
+        
+        .blink {
+            animation: blink 1.5s infinite;
+        }
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+
+    <!-- Progress Bar -->
+    <div class="progress"><div class="progress-fill" id="progressBar" style="width: 0%"></div></div>
+
+    <!-- Slide 1: العنوان -->
+    <div class="slide active flex-col items-center justify-center text-center">
+        <div class="text-7xl mb-6">🎛️⚙️</div>
+        <h1 class="text-5xl md:text-6xl font-black mb-4 gradient-title">المحاضرة الرابعه</h1>
+        <h2 class="text-3xl md:text-4xl font-bold text-slate-700 mb-6">التحكم في السيرفو بالمقاومة المتغيرة</h2>
+        <p class="text-xl text-slate-600 mb-8 font-bold">"حركة اليد تتحول مباشرة إلى حركة ميكانيكية!"</p>
+        <div class="card p-6 max-w-2xl w-full border-t-8 border-emerald-500">
+            <div class="flex justify-center gap-4 flex-wrap">
+                <span class="tag"><i class="fas fa-clock ml-2"></i>60 دقيقة</span>
+                <span class="tag"><i class="fas fa-user ml-2"></i>10-14 سنة</span>
+                <span class="tag"><i class="fas fa-link ml-2"></i>Input → Output</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Slide 2: الأهداف -->
+    <div class="slide flex-col items-center justify-center">
+        <h2 class="text-4xl font-black text-center mb-10 text-emerald-700"><i class="fas fa-bullseye ml-3"></i>أهداف المحاضرة</h2>
+        <div class="grid md:grid-cols-2 gap-6 max-w-4xl w-full">
+            <div class="card p-5 border-r-8 border-emerald-500">
+                <h3 class="text-xl font-bold mb-2 text-emerald-700">🔄 المراجعة</h3>
+                <p class="text-slate-700">تذكر Servo و Potentiometer ووظائفهما</p>
+            </div>
+            <div class="card p-5 border-r-8 border-orange-500">
+                <h3 class="text-xl font-bold mb-2 text-orange-700">📊 القراءة</h3>
+                <p class="text-slate-700">قراءة القيم التماثلية بـ <code class="bg-slate-100 px-1 rounded">analogRead()</code></p>
+            </div>
+            <div class="card p-5 border-r-8 border-indigo-500">
+                <h3 class="text-xl font-bold mb-2 text-indigo-700">🔢 التحويل</h3>
+                <p class="text-slate-700">استخدام <code class="bg-slate-100 px-1 rounded">map()</code> لتحويل النطاقات</p>
+            </div>
+            <div class="card p-5 border-r-8 border-blue-500">
+                <h3 class="text-xl font-bold mb-2 text-blue-700">🎯 الربط</h3>
+                <p class="text-slate-700">الربط بين الإدخال (Input) والمخرج (Output)</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Slide 3: المقدمة التشويقية -->
+    <div class="slide flex-col items-center justify-center">
+        <h2 class="text-4xl font-black text-center mb-8 text-slate-800"><i class="fas fa-robot ml-3 text-indigo-600"></i>تخيل معي...</h2>
+        <div class="card p-8 max-w-3xl w-full bg-gradient-to-br from-indigo-50 to-purple-50 border border-indigo-200">
+            <p class="text-2xl font-bold text-slate-800 mb-6 text-center">لو عندك "ذراع روبوت" 🦾</p>
+            <p class="text-xl text-slate-700 mb-6">هل تفضل أن تكتب في الكود:</p>
+            <div class="bg-white p-4 rounded-xl mb-6 text-center">
+                <code class="code-font text-lg text-blue-700">write(0) → write(90) → write(180)</code>
+                <p class="text-sm text-slate-500 mt-2">كل مرة؟</p>
+            </div>
+            <p class="text-2xl font-black text-center text-red-600 mb-4">❌ طبعًا لا!</p>
+            <div class="bg-emerald-100 p-6 rounded-xl text-center border-2 border-emerald-400">
+                <p class="text-xl font-bold text-emerald-800">نريد أن يتحرك الذراع <u>مباشرة</u> بمجرد أن نحرك المقبض!</p>
+                <p class="text-lg text-emerald-700 mt-2">🎛️ حركة اليد ← ⚙️ حركة ميكانيكية</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Slide 4: مراجعة سريعة -->
+    <div class="slide flex-col items-center justify-center">
+        <h2 class="text-4xl font-black text-center mb-10 text-emerald-700"><i class="fas fa-redo ml-3"></i>مراجعة سريعة</h2>
+        <div class="grid md:grid-cols-3 gap-6 max-w-5xl w-full">
+            <div class="card p-6 text-center border-t-8 border-orange-500">
+                <div class="text-5xl mb-3">🎛️</div>
+                <h3 class="text-xl font-bold mb-2">Potentiometer</h3>
+                <p class="text-slate-600 mb-2">يقرأ الأردوينو قيمته عبر:</p>
+                <code class="code-font bg-slate-800 text-green-400 px-3 py-1 rounded text-sm">analogRead()</code>
+                <p class="mt-3 text-sm text-slate-500">النطاق: <b>0 → 1023</b></p>
+            </div>
+            <div class="card p-6 text-center border-t-8 border-blue-500">
+                <div class="text-5xl mb-3">⚙️</div>
+                <h3 class="text-xl font-bold mb-2">Servo Motor</h3>
+                <p class="text-slate-600 mb-2">يتحرك بزاوية محددة عبر:</p>
+                <code class="code-font bg-slate-800 text-blue-400 px-3 py-1 rounded text-sm">myServo.write()</code>
+                <p class="mt-3 text-sm text-slate-500">النطاق: <b>0° → 180°</b></p>
+            </div>
+            <div class="card p-6 text-center border-t-8 border-amber-500">
+                <div class="text-5xl mb-3">❓</div>
+                <h3 class="text-xl font-bold mb-2">المشكلة</h3>
+                <p class="text-slate-600 mb-2">كيف نربط نطاقين مختلفين؟</p>
+                <p class="mt-3 text-sm text-slate-700 font-bold">0-1023 ≠ 0-180</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Slide 5: المشكلة البصرية -->
+    <div class="slide flex-col items-center justify-center">
+        <h2 class="text-4xl font-black text-center mb-8 text-slate-800"><i class="fas fa-exclamation-triangle ml-3 text-amber-500"></i>المشكلة الجديدة</h2>
+        <div class="grid md:grid-cols-2 gap-8 max-w-4xl w-full">
+            <div class="card p-6 border-r-8 border-orange-500">
+                <h3 class="text-2xl font-bold mb-4 text-orange-700">🎛️ المقاومة المتغيرة</h3>
+                <div class="bg-gradient-to-r from-orange-100 to-orange-200 p-6 rounded-xl text-center">
+                    <div class="text-4xl font-black text-orange-800">0 ⟷ 1023</div>
+                    <p class="text-sm mt-2 text-orange-700">نطاق القراءة</p>
+                </div>
+            </div>
+            <div class="card p-6 border-r-8 border-blue-500">
+                <h3 class="text-2xl font-bold mb-4 text-blue-700">⚙️ محرك السيرفو</h3>
+                <div class="bg-gradient-to-r from-blue-100 to-blue-200 p-6 rounded-xl text-center">
+                    <div class="text-4xl font-black text-blue-800">0° ⟷ 180°</div>
+                    <p class="text-sm mt-2 text-blue-700">نطاق الحركة</p>
+                </div>
+            </div>
+        </div>
+        <div class="mt-8 card p-6 max-w-2xl w-full text-center bg-amber-50 border-2 border-amber-300">
+            <p class="text-2xl font-bold text-amber-800">كيف نحول 1023 إلى 180؟ 🤔</p>
+        </div>
+    </div>
+
+    <!-- Slide 6: الحل مع محاكاة تفاعلية -->
+    <div class="slide flex-col items-center justify-center">
+        <h2 class="text-4xl font-black text-center mb-6 text-emerald-700"><i class="fas fa-magic ml-3"></i>الحل: دالة map()</h2>
+        <div class="card p-6 max-w-3xl w-full mb-6">
+            <p class="text-lg text-center text-slate-700 mb-4">🎮 حرّك المقبض وشاهد كيف تتحول القيمة إلى زاوية:</p>
+            <div class="bg-slate-100 p-6 rounded-xl">
+                <input type="range" min="0" max="1023" value="512" id="potSlider" class="range-slider" oninput="updateDemo()">
+                <div class="grid grid-cols-3 gap-4 mt-6 text-center">
+                    <div class="bg-orange-100 p-3 rounded-lg">
+                        <p class="text-sm text-orange-700">القراءة</p>
+                        <p class="text-2xl font-black text-orange-800" id="rawValue">512</p>
+                    </div>
+                    <div class="bg-emerald-100 p-3 rounded-lg flex items-center justify-center">
+                        <span class="text-3xl flow-arrow">→</span>
+                    </div>
+                    <div class="bg-blue-100 p-3 rounded-lg">
+                        <p class="text-sm text-blue-700">الزاوية</p>
+                        <p class="text-2xl font-black text-blue-800" id="angleValue">90°</p>
+                    </div>
+                </div>
+                <div class="mt-6 flex justify-center">
+                    <div class="servo-demo" id="servoDemo" style="--angle: 90deg"></div>
+                </div>
+            </div>
+        </div>
+        <div class="card p-4 max-w-3xl w-full text-center bg-emerald-50 border border-emerald-200">
+            <code class="code-font bg-white px-4 py-2 rounded-lg text-lg font-bold text-emerald-700 border border-emerald-300">map(value, 0, 1023, 0, 180);</code>
+        </div>
+    </div>
+
+    <!-- Slide 7: التوصيل -->
+    <div class="slide flex-col items-center justify-center">
+        <h2 class="text-4xl font-black text-center mb-8 text-slate-800"><i class="fas fa-plug ml-3 text-emerald-600"></i>مخطط التوصيل</h2>
+        <div class="grid md:grid-cols-2 gap-6 max-w-4xl w-full">
+            <div class="card p-6 border-t-8 border-orange-500">
+                <h3 class="text-xl font-bold mb-4 text-orange-700">🎛️ Potentiometer</h3>
+                <div class="space-y-3">
+                    <div class="flex justify-between bg-red-50 p-3 rounded-lg"><span class="font-bold">الطرف 1</span> <span class="text-red-600 font-black">→ 5V</span></div>
+                    <div class="flex justify-between bg-blue-50 p-3 rounded-lg"><span class="font-bold">الوسط</span> <span class="text-blue-600 font-black">→ A0</span></div>
+                    <div class="flex justify-between bg-gray-100 p-3 rounded-lg"><span class="font-bold">الطرف 3</span> <span class="font-black">→ GND</span></div>
+                </div>
+            </div>
+            <div class="card p-6 border-t-8 border-blue-500">
+                <h3 class="text-xl font-bold mb-4 text-blue-700">⚙️ Servo Motor</h3>
+                <div class="space-y-3">
+                    <div class="flex justify-between bg-orange-50 p-3 rounded-lg"><span class="font-bold">Signal</span> <span class="text-blue-600 font-black">→ D9 (~)</span></div>
+                    <div class="flex justify-between bg-red-50 p-3 rounded-lg"><span class="font-bold">VCC (Red)</span> <span class="text-red-600 font-black">→ 5V</span></div>
+                    <div class="flex justify-between bg-gray-100 p-3 rounded-lg"><span class="font-bold">GND (Brown)</span> <span class="font-black">→ GND</span></div>
+                </div>
+            </div>
+        </div>
+        <div class="mt-6 card p-4 max-w-3xl w-full bg-amber-50 border border-amber-300 text-center">
+            <p class="text-amber-800 font-bold"><i class="fas fa-shield-alt ml-2"></i>تنبيه: لا تشغّل السيرفو من USB لفترة طويلة، قد يسحب تيارًا عاليًا!</p>
+        </div>
+    </div>
+
+    <!-- Slide 8: فكرة المشروع -->
+    <div class="slide flex-col items-center justify-center">
+        <h2 class="text-4xl font-black text-center mb-8 text-slate-800"><i class="fas fa-project-diagram ml-3 text-indigo-600"></i>فكرة المشروع</h2>
+        <div class="card p-8 max-w-4xl w-full bg-gradient-to-br from-indigo-50 to-purple-50 border border-indigo-200">
+            <div class="flex flex-col md:flex-row justify-center items-center gap-3 text-lg font-bold">
+                <div class="bg-orange-100 p-4 rounded-xl text-center w-full md:w-auto">
+                    <div class="text-3xl mb-2">🎛️</div>
+                    <span class="text-orange-700">حركة اليد</span>
+                </div>
+                <div class="text-3xl text-slate-400">↓</div>
+                <div class="bg-orange-100 p-4 rounded-xl text-center w-full md:w-auto">
+                    <div class="text-3xl mb-2">📊</div>
+                    <span class="text-orange-700">Potentiometer</span>
+                </div>
+                <div class="text-3xl text-slate-400">↓</div>
+                <div class="bg-emerald-100 p-4 rounded-xl text-center w-full md:w-auto">
+                    <div class="text-3xl mb-2">🧠</div>
+                    <span class="text-emerald-700">Arduino</span>
+                </div>
+                <div class="text-3xl text-slate-400">↓</div>
+                <div class="bg-blue-100 p-4 rounded-xl text-center w-full md:w-auto">
+                    <div class="text-3xl mb-2">⚙️</div>
+                    <span class="text-blue-700">Servo</span>
+                </div>
+                <div class="text-3xl text-slate-400">↓</div>
+                <div class="bg-blue-100 p-4 rounded-xl text-center w-full md:w-auto">
+                    <div class="text-3xl mb-2">🦾</div>
+                    <span class="text-blue-700">حركة ميكانيكية</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Slide 9: الكود 1 -->
+    <div class="slide flex-col items-center justify-center">
+        <h2 class="text-3xl font-black text-center mb-6 text-slate-800"><i class="fas fa-code ml-2 text-green-600"></i>الكود 1: قراءة المقاومة فقط</h2>
+        <div class="code-box max-w-3xl w-full mb-6">
+<pre><code><span class="type">int</span> potPin = <span class="num">A0</span>;
+
+<span class="type">void</span> <span class="fn">setup</span>() {
+  <span class="fn">Serial</span>.<span class="fn">begin</span>(<span class="num">9600</span>);
+}
+
+<span class="type">void</span> <span class="fn">loop</span>() {
+  <span class="type">int</span> value = <span class="fn">analogRead</span>(potPin);
+  
+  <span class="fn">Serial</span>.<span class="fn">println</span>(value);
+  
+  <span class="fn">delay</span>(<span class="num">100</span>);
+}</code></pre>
+        </div>
+        <div class="card p-5 max-w-2xl w-full text-center bg-orange-50 border border-orange-200">
+            <h3 class="font-bold text-lg mb-2 text-orange-800">🧪 التجربة</h3>
+            <p class="text-slate-700">لف المقاومة ببطء، وراقب الأرقام على <b>Serial Monitor</b></p>
+            <p class="font-mono text-sm mt-2 text-slate-600">0 → 250 → 512 → 800 → 1023</p>
+        </div>
+    </div>
+
+    <!-- Slide 10: الكود 2 -->
+    <div class="slide flex-col items-center justify-center">
+        <h2 class="text-3xl font-black text-center mb-6 text-slate-800"><i class="fas fa-calculator ml-2 text-blue-600"></i>الكود 2: استخدام map()</h2>
+        <div class="code-box max-w-3xl w-full mb-6">
+<pre><code><span class="type">int</span> potPin = <span class="num">A0</span>;
+
+<span class="type">void</span> <span class="fn">setup</span>() {
+  <span class="fn">Serial</span>.<span class="fn">begin</span>(<span class="num">9600</span>);
+}
+
+<span class="type">void</span> <span class="fn">loop</span>() {
+  <span class="type">int</span> value = <span class="fn">analogRead</span>(potPin);
+  
+  <span class="type">int</span> angle = <span class="fn">map</span>(value, <span class="num">0</span>, <span class="num">1023</span>, <span class="num">0</span>, <span class="num">180</span>);
+  
+  <span class="fn">Serial</span>.<span class="fn">println</span>(angle);
+  
+  <span class="fn">delay</span>(<span class="num">100</span>);
+}</code></pre>
+        </div>
+        <div class="card p-5 max-w-2xl w-full text-center bg-blue-50 border border-blue-200">
+            <h3 class="font-bold text-lg mb-2 text-blue-800">🎯 النتيجة</h3>
+            <p class="text-slate-700">الآن الأرقام بين <b>0°</b> و <b>180°</b> جاهزة للسيرفو!</p>
+            <p class="font-mono text-sm mt-2 text-slate-600">0 → 45 → 90 → 120 → 180</p>
+        </div>
+    </div>
+
+    <!-- Slide 11: الكود الكامل -->
+    <div class="slide flex-col items-center justify-center">
+        <h2 class="text-3xl font-black text-center mb-6 text-slate-800"><i class="fas fa-rocket ml-2 text-emerald-600"></i>الكود الكامل: النظام المتكامل</h2>
+        <div class="code-box max-w-3xl w-full mb-6">
+<pre><code><span class="kw">#include</span> <span class="str">&lt;Servo.h&gt;</span>
+
+<span class="type">Servo</span> myServo;
+<span class="type">int</span> potPin = <span class="num">A0</span>;
+
+<span class="type">void</span> <span class="fn">setup</span>() {
+  myServo.<span class="fn">attach</span>(<span class="num">9</span>);
+}
+
+<span class="type">void</span> <span class="fn">loop</span>() {
+  <span class="type">int</span> value = <span class="fn">analogRead</span>(potPin);         <span class="com">// 1. اقرأ</span>
+  <span class="type">int</span> angle = <span class="fn">map</span>(value, <span class="num">0</span>, <span class="num">1023</span>, <span class="num">0</span>, <span class="num">180</span>); <span class="com">// 2. حوّل</span>
+  myServo.<span class="fn">write</span>(angle);                  <span class="com">// 3. حرّك</span>
+  
+  <span class="fn">delay</span>(<span class="num">15</span>); <span class="com">// استقرار الحركة</span>
+}</code></pre>
+        </div>
+        <div class="grid md:grid-cols-3 gap-4 max-w-3xl w-full">
+            <div class="card p-4 text-center bg-orange-50 border border-orange-200">
+                <div class="text-3xl mb-2">📥</div>
+                <p class="font-bold text-orange-800">Input</p>
+                <p class="text-sm text-slate-600">analogRead()</p>
+            </div>
+            <div class="card p-4 text-center bg-emerald-50 border border-emerald-200">
+                <div class="text-3xl mb-2">🧠</div>
+                <p class="font-bold text-emerald-800">Process</p>
+                <p class="text-sm text-slate-600">map()</p>
+            </div>
+            <div class="card p-4 text-center bg-blue-50 border border-blue-200">
+                <div class="text-3xl mb-2">📤</div>
+                <p class="font-bold text-blue-800">Output</p>
+                <p class="text-sm text-slate-600">write()</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Slide 12: شرح الكود -->
+    <div class="slide flex-col items-center justify-center">
+        <h2 class="text-3xl font-black text-center mb-8 text-slate-800"><i class="fas fa-search-plus ml-2 text-purple-600"></i>شرح الكود سطر بسطر</h2>
+        <div class="grid md:grid-cols-3 gap-6 max-w-5xl w-full">
+            <div class="card p-6 border-t-8 border-orange-500">
+                <code class="code-font text-lg text-orange-700 font-bold block mb-3">analogRead()</code>
+                <p class="text-slate-700">قراءة قيمة المقاومة المتغيرة من المنفذ A0</p>
+                <div class="mt-3 bg-orange-50 p-2 rounded text-sm text-center">🎛️ الإدخال</div>
+            </div>
+            <div class="card p-6 border-t-8 border-emerald-500">
+                <code class="code-font text-lg text-emerald-700 font-bold block mb-3">map()</code>
+                <p class="text-slate-700">تحويل الرقم من نطاق 0-1023 إلى 0-180</p>
+                <div class="mt-3 bg-emerald-50 p-2 rounded text-sm text-center">🧠 المعالجة</div>
+            </div>
+            <div class="card p-6 border-t-8 border-blue-500">
+                <code class="code-font text-lg text-blue-700 font-bold block mb-3">write()</code>
+                <p class="text-slate-700">إرسال الزاوية للسيرفو ليتحرك إليها</p>
+                <div class="mt-3 bg-blue-50 p-2 rounded text-sm text-center">⚙️ الإخراج</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Slide 13: نشاط تفاعلي -->
+    <div class="slide flex-col items-center justify-center">
+        <h2 class="text-3xl font-black text-center mb-8 text-slate-800"><i class="fas fa-brain ml-2 text-purple-600"></i>نشاط: توقع الزاوية</h2>
+        <div class="card p-8 max-w-3xl w-full">
+            <p class="text-xl mb-6 text-center font-bold text-slate-700">إذا كانت قراءة المقاومة:</p>
+            <div class="space-y-4">
+                <div class="bg-slate-100 p-4 rounded-xl flex items-center justify-between">
+                    <code class="code-font text-xl text-orange-700 font-bold">0</code>
+                    <span class="text-2xl">→</span>
+                    <span class="text-xl font-bold text-blue-700">0°</span>
+                </div>
+                <div class="bg-emerald-100 p-4 rounded-xl flex items-center justify-between border-2 border-emerald-400">
+                    <code class="code-font text-xl text-orange-700 font-bold">512</code>
+                    <span class="text-2xl">→</span>
+                    <span class="text-xl font-bold text-blue-700 blink">≈ 90°</span>
+                </div>
+                <div class="bg-slate-100 p-4 rounded-xl flex items-center justify-between">
+                    <code class="code-font text-xl text-orange-700 font-bold">1023</code>
+                    <span class="text-2xl">→</span>
+                    <span class="text-xl font-bold text-blue-700">180°</span>
+                </div>
+            </div>
+            <p class="mt-6 text-center text-emerald-700 font-bold bg-emerald-50 p-3 rounded-lg border border-emerald-200">
+                <i class="fas fa-lightbulb ml-2"></i> 512 هي منتصف النطاق = منتصف الزاوية!
+            </p>
+        </div>
+    </div>
+
+    <!-- Slide 14: أفكار مشاريع -->
+    <div class="slide flex-col items-center justify-center">
+        <h2 class="text-3xl font-black text-center mb-8 text-slate-800"><i class="fas fa-lightbulb ml-2 text-amber-500"></i>أفكار لمشاريع حقيقية</h2>
+        <div class="grid md:grid-cols-3 gap-6 max-w-5xl w-full">
+            <div class="card p-6 text-center border-t-8 border-indigo-500">
+                <div class="text-5xl mb-3">🦾</div>
+                <h3 class="text-xl font-bold mb-2 text-indigo-700">ذراع روبوت</h3>
+                <p class="text-slate-600 text-sm">المقاومة تتحكم في حركة الذراع بدقة</p>
+            </div>
+            <div class="card p-6 text-center border-t-8 border-emerald-500">
+                <div class="text-5xl mb-3">🚗</div>
+                <h3 class="text-xl font-bold mb-2 text-emerald-700">بوابة جراج</h3>
+                <p class="text-slate-600 text-sm">لف المقبض ← يفتح الباب</p>
+            </div>
+            <div class="card p-6 text-center border-t-8 border-red-500">
+                <div class="text-5xl mb-3">🚙</div>
+                <h3 class="text-xl font-bold mb-2 text-red-700">مؤشر عداد</h3>
+                <p class="text-slate-600 text-sm">السيرفو يمثل مؤشر سرعة السيارة</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Slide 15: التطوير مع if -->
+    <div class="slide flex-col items-center justify-center">
+        <h2 class="text-3xl font-black text-center mb-6 text-slate-800"><i class="fas fa-plus-circle ml-2 text-red-500"></i>تطوير إضافي: LED ذكي</h2>
+        <div class="card p-6 max-w-3xl w-full mb-6 bg-gradient-to-br from-red-50 to-amber-50 border border-red-200">
+            <p class="text-lg mb-4 text-center font-bold text-slate-700">💡 فكرة: أضف LED تضيء عندما تتجاوز الزاوية 90°</p>
+            <div class="code-box text-sm">
+<pre><code><span class="kw">#include</span> <span class="str">&lt;Servo.h&gt;</span>
+<span class="type">Servo</span> myServo;
+<span class="type">int</span> potPin = <span class="num">A0</span>;
+<span class="type">int</span> ledPin = <span class="num">8</span>;
+
+<span class="type">void</span> <span class="fn">setup</span>() {
+  myServo.<span class="fn">attach</span>(<span class="num">9</span>);
+  <span class="fn">pinMode</span>(ledPin, <span class="kw">OUTPUT</span>);
+}
+
+<span class="type">void</span> <span class="fn">loop</span>() {
+  <span class="type">int</span> value = <span class="fn">analogRead</span>(potPin);
+  <span class="type">int</span> angle = <span class="fn">map</span>(value, <span class="num">0</span>, <span class="num">1023</span>, <span class="num">0</span>, <span class="num">180</span>);
+  myServo.<span class="fn">write</span>(angle);
+  
+  <span class="kw">if</span> (angle > <span class="num">90</span>) {
+    <span class="fn">digitalWrite</span>(ledPin, <span class="kw">HIGH</span>); <span class="com">// 🔴 تحذير</span>
+  } <span class="kw">else</span> {
+    <span class="fn">digitalWrite</span>(ledPin, <span class="kw">LOW</span>);
+  }
+  <span class="fn">delay</span>(<span class="num">15</span>);
+}</code></pre>
+            </div>
+        </div>
+        <div class="card p-4 max-w-3xl w-full text-center bg-red-50 border border-red-200">
+            <p class="text-red-800 font-bold"><i class="fas fa-star ml-2"></i>مراجعة ممتازة لـ if من المستوى الأول!</p>
+        </div>
+    </div>
+
+    <!-- Slide 16: الكلمات الجديدة -->
+    <div class="slide flex-col items-center justify-center">
+        <h2 class="text-4xl font-black text-center mb-8 text-slate-800"><i class="fas fa-book ml-3 text-indigo-600"></i>الكلمات الجديدة اليوم</h2>
+        <div class="grid grid-cols-2 md:grid-cols-3 gap-4 max-w-4xl w-full">
+            <div class="card p-5 text-center bg-emerald-50 border-2 border-emerald-300">
+                <code class="code-font text-lg text-emerald-700 font-bold">map()</code>
+            </div>
+            <div class="card p-5 text-center bg-orange-50 border-2 border-orange-300">
+                <code class="code-font text-lg text-orange-700 font-bold">analogRead()</code>
+            </div>
+            <div class="card p-5 text-center bg-blue-50 border-2 border-blue-300">
+                <code class="code-font text-lg text-blue-700 font-bold">write()</code>
+            </div>
+            <div class="card p-5 text-center bg-purple-50 border-2 border-purple-300">
+                <div class="text-2xl mb-1">📐</div>
+                <p class="font-bold text-purple-700">Angle</p>
+            </div>
+            <div class="card p-5 text-center bg-pink-50 border-2 border-pink-300">
+                <div class="text-2xl mb-1">🎛️</div>
+                <p class="font-bold text-pink-700">Potentiometer</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Slide 17: التحدي -->
+    <div class="slide flex-col items-center justify-center">
+        <h2 class="text-4xl font-black text-center mb-8 text-amber-600"><i class="fas fa-trophy ml-3"></i>تحدي المحاضرة</h2>
+        <div class="card p-8 max-w-3xl w-full text-center border-4 border-amber-200 bg-amber-50">
+            <p class="text-2xl font-bold text-slate-800 mb-6">صمّم نظامًا متكاملًا:</p>
+            <div class="space-y-3 text-right mb-6">
+                <div class="bg-white p-4 rounded-xl flex items-center">
+                    <span class="bg-emerald-100 text-emerald-700 w-10 h-10 rounded-full flex items-center justify-center font-bold ml-3">1</span>
+                    <span class="text-slate-700">عند أقصى اليسار = <b>0°</b></span>
+                </div>
+                <div class="bg-white p-4 rounded-xl flex items-center">
+                    <span class="bg-emerald-100 text-emerald-700 w-10 h-10 rounded-full flex items-center justify-center font-bold ml-3">2</span>
+                    <span class="text-slate-700">عند المنتصف = <b>90°</b></span>
+                </div>
+                <div class="bg-white p-4 rounded-xl flex items-center">
+                    <span class="bg-emerald-100 text-emerald-700 w-10 h-10 rounded-full flex items-center justify-center font-bold ml-3">3</span>
+                    <span class="text-slate-700">عند أقصى اليمين = <b>180°</b></span>
+                </div>
+                <div class="bg-white p-4 rounded-xl flex items-center">
+                    <span class="bg-red-100 text-red-700 w-10 h-10 rounded-full flex items-center justify-center font-bold ml-3">⭐</span>
+                    <span class="text-slate-700">أضف LED تضيء عندما تتجاوز الزاوية <b>90°</b></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Slide 18: الاختبار -->
+    <div class="slide flex-col items-center justify-center">
+        <h2 class="text-3xl font-black text-center mb-8 text-slate-800"><i class="fas fa-question-circle ml-2 text-emerald-600"></i>اختبر نفسك</h2>
+        <div id="quiz-container" class="space-y-8 max-w-2xl w-full">
+            <!-- Q1 -->
+            <div class="card p-6 quiz-block">
+                <p class="font-bold text-lg mb-4">1. ما هي وظيفة دالة map() في هذا المشروع؟</p>
+                <div class="space-y-3">
+                    <button onclick="checkAnswer(this, false, 1)" class="quiz-btn w-full p-4 text-right border-2 border-slate-200 rounded-xl font-medium">أ) قراءة قيمة المقاومة</button>
+                    <button onclick="checkAnswer(this, true, 1)" class="quiz-btn w-full p-4 text-right border-2 border-slate-200 rounded-xl font-medium">ب) تحويل قيمة من نطاق 0-1023 إلى نطاق 0-180</button>
+                    <button onclick="checkAnswer(this, false, 1)" class="quiz-btn w-full p-4 text-right border-2 border-slate-200 rounded-xl font-medium">ج) تشغيل محرك السيرفو</button>
+                </div>
+                <div id="fb1" class="hidden mt-3 p-3 rounded-lg text-center font-bold"></div>
+            </div>
+            <!-- Q2 -->
+            <div class="card p-6 quiz-block">
+                <p class="font-bold text-lg mb-4">2. إذا كانت قراءة المقاومة 512، ما هي الزاوية التقريبية للسيرفو؟</p>
+                <div class="space-y-3">
+                    <button onclick="checkAnswer(this, false, 2)" class="quiz-btn w-full p-4 text-right border-2 border-slate-200 rounded-xl font-medium">أ) 0°</button>
+                    <button onclick="checkAnswer(this, true, 2)" class="quiz-btn w-full p-4 text-right border-2 border-slate-200 rounded-xl font-medium">ب) 90°</button>
+                    <button onclick="checkAnswer(this, false, 2)" class="quiz-btn w-full p-4 text-right border-2 border-slate-200 rounded-xl font-medium">ج) 180°</button>
+                </div>
+                <div id="fb2" class="hidden mt-3 p-3 rounded-lg text-center font-bold"></div>
+            </div>
+            <!-- Q3 -->
+            <div class="card p-6 quiz-block">
+                <p class="font-bold text-lg mb-4">3. ما هو الترتيب الصحيح لعمل النظام المتكامل؟</p>
+                <div class="space-y-3">
+                    <button onclick="checkAnswer(this, false, 3)" class="quiz-btn w-full p-4 text-right border-2 border-slate-200 rounded-xl font-medium">أ) Output → Process → Input</button>
+                    <button onclick="checkAnswer(this, true, 3)" class="quiz-btn w-full p-4 text-right border-2 border-slate-200 rounded-xl font-medium">ب) Input → Process → Output</button>
+                    <button onclick="checkAnswer(this, false, 3)" class="quiz-btn w-full p-4 text-right border-2 border-slate-200 rounded-xl font-medium">ج) Process → Input → Output</button>
+                </div>
+                <div id="fb3" class="hidden mt-3 p-3 rounded-lg text-center font-bold"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Slide 19: الخاتمة -->
+    <div class="slide flex-col items-center justify-center text-center">
+        <div class="text-7xl mb-6">🎉</div>
+        <h2 class="text-4xl font-black mb-6 text-slate-800">نقلة نوعية في المستوى الثاني!</h2>
+        <div class="card p-8 max-w-2xl w-full bg-gradient-to-br from-emerald-50 to-orange-50 border border-emerald-200 mb-8">
+            <h3 class="text-2xl font-bold text-emerald-800 mb-4">✨ ما الذي تعلمته اليوم؟</h3>
+            <p class="text-lg text-slate-700 mb-4">لأول مرة، بنيت <b>نظامًا متكاملًا</b> يجمع بين:</p>
+            <div class="grid grid-cols-3 gap-3 text-center">
+                <div class="bg-orange-100 p-3 rounded-lg">
+                    <div class="text-2xl mb-1">📥</div>
+                    <p class="font-bold text-orange-800 text-sm">Input</p>
+                </div>
+                <div class="bg-emerald-100 p-3 rounded-lg">
+                    <div class="text-2xl mb-1">🧠</div>
+                    <p class="font-bold text-emerald-800 text-sm">Process</p>
+                </div>
+                <div class="bg-blue-100 p-3 rounded-lg">
+                    <div class="text-2xl mb-1">📤</div>
+                    <p class="font-bold text-blue-800 text-sm">Output</p>
+                </div>
+            </div>
+            <p class="mt-6 text-lg text-slate-700 font-bold border-t pt-4 border-slate-300">
+                هذه هي <span class="text-emerald-700">أساسات الروبوتات الحقيقية</span>! 🤖
+            </p>
+        </div>
+        <button onclick="location.reload()" class="nav-btn bg-gradient-to-r from-emerald-600 to-orange-600 px-8 py-4 text-xl shadow-lg hover:opacity-90">
+            <i class="fas fa-redo ml-2"></i> إعادة العرض من البداية
+        </button>
+    </div>
+
+    <!-- Navigation -->
+    <div class="fixed bottom-6 left-0 right-0 flex justify-center gap-4 z-50 px-4">
+        <button onclick="prevSlide()" id="prevBtn" class="nav-btn disabled:opacity-50"><i class="fas fa-arrow-right ml-2"></i> السابق</button>
+        <span id="slideIndicator" class="bg-white text-slate-800 px-5 py-3 rounded-full font-bold shadow-lg self-center">1 / 19</span>
+        <button onclick="nextSlide()" id="nextBtn" class="nav-btn bg-gradient-to-r from-emerald-600 to-orange-600">التالي <i class="fas fa-arrow-left mr-2"></i></button>
+    </div>
+
+    <script>
+        let current = 0;
+        const slides = document.querySelectorAll('.slide');
+        const total = slides.length;
+        const bar = document.getElementById('progressBar');
+        const ind = document.getElementById('slideIndicator');
+        const prev = document.getElementById('prevBtn');
+        const next = document.getElementById('nextBtn');
+
+        function render() {
+            slides.forEach((s, i) => s.classList.toggle('active', i === current));
+            bar.style.width = ((current + 1) / total * 100) + '%';
+            ind.textContent = `${current + 1} / ${total}`;
+            prev.disabled = current === 0;
+            next.disabled = current === total - 1;
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function nextSlide() { if (current < total - 1) { current++; render(); } }
+        function prevSlide() { if (current > 0) { current--; render(); } }
+
+        document.addEventListener('keydown', e => {
+            if (e.key === 'ArrowLeft') nextSlide();
+            else if (e.key === 'ArrowRight') prevSlide();
+        });
+
+        function updateDemo() {
+            const slider = document.getElementById('potSlider');
+            const raw = parseInt(slider.value);
+            const angle = Math.round(raw * 180 / 1023);
+            document.getElementById('rawValue').textContent = raw;
+            document.getElementById('angleValue').textContent = angle + '°';
+            document.getElementById('servoDemo').style.setProperty('--angle', angle + 'deg');
+        }
+
+        function checkAnswer(btn, isCorrect, qNum) {
+            const block = btn.closest('.quiz-block');
+            block.querySelectorAll('.quiz-btn').forEach(b => {
+                b.disabled = true;
+            });
+            const fb = document.getElementById(`fb${qNum}`);
+            fb.classList.remove('hidden');
+            if (isCorrect) {
+                btn.classList.add('correct');
+                fb.textContent = '✅ إجابة صحيحة! ممتاز يا بطل';
+                fb.className = 'mt-3 p-3 rounded-lg text-center font-bold bg-green-100 text-green-800 border border-green-300';
+            } else {
+                btn.classList.add('wrong');
+                fb.textContent = '❌ إجابة خاطئة، الإجابة الصحيحة مظللة بالأخضر';
+                fb.className = 'mt-3 p-3 rounded-lg text-center font-bold bg-red-100 text-red-800 border border-red-300';
+                block.querySelectorAll('.quiz-btn').forEach(b => {
+                    if (b.getAttribute('onclick').includes('true')) setTimeout(() => b.classList.add('correct'), 300);
+                });
+            }
+        }
+
+        render();
+    </script>
+</body>
+</html>
